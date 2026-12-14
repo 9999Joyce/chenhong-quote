@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>晨泓工程行 - 工程估價單生成器</title>
+<style>
+  :root {
+    --primary: #1e3a5f;
+    --primary-light: #2c5282;
+    --border: #cbd5e1;
+    --bg: #f1f5f9;
+    --text: #1e293b;
+    --muted: #64748b;
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  }
+
+  body {
+    margin: 0;
+    padding: 20px;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  /* 頂部操作列（列印時自動隱藏） */
+  .toolbar {
+    max-width: 210mm;
+    margin: 0 auto 16px auto;
+    background: #ffffff;
+    padding: 14px 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .toolbar-info {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .toolbar-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 0.15s, transform 0.1s;
+  }
+
+  button:active {
+    transform: scale(0.98);
+  }
+
+  .btn-add {
+    background-color: #e2e8f0;
+    color: #0f172a;
+  }
+  .btn-add:hover { background-color: #cbd5e1; }
+
+  .btn-clear {
+    background-color: #fee2e2;
+    color: #991b1b;
+  }
+  .btn-clear:hover { background-color: #fecaca; }
+
+  .btn-print {
+    background-color: var(--primary);
+    color: #ffffff;
+  }
+  .btn-print:hover { background-color: var(--primary-light); }
+
+  /* A4 紙張區域 */
+  .page {
+    width: 210mm;
+    min-height: 297mm;
+    margin: 0 auto;
+    background: #ffffff;
+    padding: 16mm 16mm 14mm 16mm;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* 表頭 */
+  .doc-header {
+    text-align: center;
+    border-bottom: 2.5px solid var(--primary);
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .company-name {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--primary);
+    letter-spacing: 3px;
+    margin: 0 0 4px 0;
+  }
+
+  .doc-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 6px;
+    margin: 0 0 6px 0;
+    color: #0f172a;
+  }
+
+  .company-meta {
+    font-size: 12px;
+    color: #334155;
+    line-height: 1.5;
+  }
+
+  /* 客戶與單據資訊區 */
+  .info-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 20px;
+    margin-bottom: 14px;
+    font-size: 13.5px;
+  }
+
+  .info-row {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid #94a3b8;
+    padding-bottom: 3px;
+  }
+
+  .info-row.full-width {
+    grid-column: span 2;
+  }
+
+  .info-label {
+    font-weight: 700;
+    white-space: nowrap;
+    margin-right: 6px;
+    color: #0f172a;
+  }
+
+  .info-input {
+    border: none;
+    outline: none;
+    width: 100%;
+    font-size: 13.5px;
+    color: #0f172a;
+    background: #f8fafc;
+    padding: 2px 4px;
+    border-radius: 3px;
+  }
+
+  .info-input:focus {
+    background: #eff6ff;
+  }
+
+  /* 明細表格 */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+    font-size: 13.5px;
+  }
+
+  th {
+    background-color: var(--primary);
+    color: #ffffff;
+    font-weight: 700;
+    padding: 8px 6px;
+    border: 1px solid var(--primary);
+    text-align: center;
+  }
+
+  td {
+    border: 1px solid #94a3b8;
+    padding: 6px;
+    vertical-align: middle;
+  }
+
+  .col-no { width: 42px; text-align: center; }
+  .col-item { width: auto; }
+  .col-spec { width: 110px; }
+  .col-unit { width: 56px; text-align: center; }
+  .col-qty { width: 64px; text-align: right; }
+  .col-price { width: 92px; text-align: right; }
+  .col-amount { width: 104px; text-align: right; font-weight: 600; }
+  .col-del { width: 34px; text-align: center; }
+
+  .cell-input {
+    width: 100%;
+    border: none;
+    outline: none;
+    font-size: 13.5px;
+    background: #f8fafc;
+    padding: 3px 4px;
+    border-radius: 3px;
+    color: #0f172a;
+  }
+
+  .cell-input:focus {
+    background: #eff6ff;
+  }
+
+  .text-center { text-align: center; }
+  .text-right { text-align: right; }
+
+  .btn-del-row {
+    background: transparent;
+    color: #dc2626;
+    padding: 2px 6px;
+    font-size: 14px;
+    font-weight: bold;
+  }
+  .btn-del-row:hover {
+    background: #fee2e2;
+  }
+
+  /* 合計區塊 */
+  .total-row td {
+    background-color: #f1f5f9;
+    font-weight: 800;
+    font-size: 15px;
+    padding: 8px 8px;
+    color: #0f172a;
+  }
+
+  .total-amount-cell {
+    color: var(--primary);
+    font-size: 16px;
+  }
+
+  /* 備註區塊 */
+  .notes-box {
+    border: 1px solid #94a3b8;
+    padding: 8px 10px;
+    margin-bottom: 16px;
+    border-radius: 4px;
+  }
+
+  .notes-title {
+    font-weight: 700;
+    font-size: 13px;
+    margin-bottom: 4px;
+    color: #0f172a;
+  }
+
+  .notes-textarea {
+    width: 100%;
+    border: none;
+    outline: none;
+    resize: vertical;
+    font-size: 13px;
+    line-height: 1.5;
+    background: #f8fafc;
+    padding: 4px;
+    color: #0f172a;
+    min-height: 64px;
+  }
+
+  .notes-textarea:focus {
+    background: #eff6ff;
+  }
+
+  /* 簽核區塊 */
+  .sign-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-top: 10px;
+    font-size: 13.5px;
+  }
+
+  .sign-box {
+    border: 1px solid #94a3b8;
+    padding: 10px 12px;
+    border-radius: 4px;
+  }
+
+  .sign-box-title {
+    font-weight: 700;
+    margin-bottom: 28px;
+    color: var(--primary);
+  }
+
+  .sign-line {
+    border-top: 1px solid #64748b;
+    padding-top: 4px;
+    font-size: 12px;
+    color: #475569;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* 列印專用樣式 */
+  @media print {
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    body {
+      background: #ffffff;
+      padding: 0;
+    }
+
+    .toolbar, .no-print {
+      display: none !important;
+    }
+
+    .page {
+      width: 100%;
+      min-height: auto;
+      margin: 0;
+      padding: 0;
+      box-shadow: none;
+    }
+
+    .info-input, .cell-input, .notes-textarea {
+      background: transparent !important;
+      padding: 0;
+    }
+
+    .notes-textarea {
+      resize: none;
+    }
+
+    th {
+      background-color: #1e3a5f !important;
+      color: #ffffff !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .total-row td {
+      background-color: #f1f5f9 !important;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 操作工具列 -->
+  <div class="toolbar">
+    <div class="toolbar-info">
+      💡 直接在下方表格輸入內容（留白處印出後亦可手寫），完成後按右側按鈕存成 PDF。
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn-add" onclick="addRow()">＋ 新增工項</button>
+      <button type="button" class="btn-clear" onclick="clearForm()">清空重填</button>
+      <button type="button" class="btn-print" onclick="window.print()">🖨️ 匯出 PDF / 列印</button>
+    </div>
+  </div>
+
+  <!-- A4 估價單本體 -->
+  <div class="page">
+    <div>
+      <!-- 公司表頭 -->
+      <div class="doc-header">
+        <div class="company-name">晨泓工程行</div>
+        <div class="doc-title">工程估價單</div>
+        <div class="company-meta">
+          統一編號：38866876 ｜ 聯絡人：林正雄<br>
+          地址：彰化縣秀水鄉下崙村三聖巷7號 ｜ 電話：04-7693545 ｜ 行動電話：0972-066381
+        </div>
+      </div>
+
+      <!-- 客戶與單據欄位（可打字亦可留白手寫） -->
+      <div class="info-grid">
+        <div class="info-row">
+          <span class="info-label">業主名稱：</span>
+          <input type="text" class="info-input" id="clientName">
+        </div>
+        <div class="info-row">
+          <span class="info-label">單據編號：</span>
+          <input type="text" class="info-input" id="docNo">
+        </div>
+        <div class="info-row">
+          <span class="info-label">聯絡電話：</span>
+          <input type="text" class="info-input" id="clientPhone">
+        </div>
+        <div class="info-row">
+          <span class="info-label">報價日期：</span>
+          <input type="text" class="info-input" id="quoteDate">
+        </div>
+        <div class="info-row full-width">
+          <span class="info-label">施作地址：</span>
+          <input type="text" class="info-input" id="siteAddress">
+        </div>
+      </div>
+
+      <!-- 工項明細表 -->
+      <table id="quoteTable">
+        <thead>
+          <tr>
+            <th class="col-no">項次</th>
+            <th class="col-item">工程項目 / 名稱</th>
+            <th class="col-spec">規格 / 說明</th>
+            <th class="col-unit">單位</th>
+            <th class="col-qty">數量</th>
+            <th class="col-price">單價</th>
+            <th class="col-amount">金額</th>
+            <th class="col-del no-print">刪</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody">
+          <!-- 動態產生列 -->
+        </tbody>
+        <tfoot>
+          <tr class="total-row">
+            <td colspan="6" class="text-right">合計總金額（新台幣）：</td>
+            <td class="text-right total-amount-cell" id="grandTotal">NT$ 0</td>
+            <td class="no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+
+      <!-- 備註說明 -->
+      <div class="notes-box">
+        <div class="notes-title">備註與施工說明：</div>
+        <textarea class="notes-textarea" id="notesText">1. 以上報價包含所需之水泥砂、黏著劑及施工廢棄物垃圾清運。
+2. 本估價單自報價日起 15 日內有效；若現場施作範圍或工法變更，另行協議追加減帳。</textarea>
+      </div>
+    </div>
+
+    <!-- 雙方簽認 -->
+    <div class="sign-grid">
+      <div class="sign-box">
+        <div class="sign-box-title">承攬廠商簽章：晨泓工程行</div>
+        <div class="sign-line">
+          <span>負責人 / 經辦：林正雄</span>
+          <span>日期：　　年　　月　　日</span>
+        </div>
+      </div>
+      <div class="sign-box">
+        <div class="sign-box-title">業主確認簽章：</div>
+        <div class="sign-line">
+          <span>簽名 / 蓋章</span>
+          <span>日期：　　年　　月　　日</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const defaultRows = [
+    { item: "外部打除", spec: "", unit: "式", qty: 1, price: 68000 },
+    { item: "泥作粉光", spec: "", unit: "式", qty: 1, price: 135000 },
+    { item: "垃圾清運", spec: "", unit: "式", qty: 1, price: 13000 }
+  ];
+
+  function formatNumber(num) {
+    return num.toLocaleString('zh-TW');
+  }
+
+  function addRow(data = { item: "", spec: "", unit: "式", qty: 1, price: "" }) {
+    const tbody = document.getElementById("tableBody");
+    const tr = document.createElement("tr");
+
+    tr.innerHTML = `
+      <td class="col-no row-index"></td>
+      <td class="col-item"><input type="text" class="cell-input item-input" value="${data.item}"></td>
+      <td class="col-spec"><input type="text" class="cell-input spec-input" value="${data.spec}"></td>
+      <td class="col-unit"><input type="text" class="cell-input text-center unit-input" value="${data.unit}"></td>
+      <td class="col-qty"><input type="number" class="cell-input text-right qty-input" min="0" step="any" value="${data.qty}" oninput="calculate()"></td>
+      <td class="col-price"><input type="number" class="cell-input text-right price-input" min="0" step="any" value="${data.price}" oninput="calculate()"></td>
+      <td class="col-amount amount-cell">0</td>
+      <td class="col-del no-print"><button type="button" class="btn-del-row" title="刪除此列" onclick="deleteRow(this)">✕</button></td>
+    `;
+
+    tbody.appendChild(tr);
+    updateRowNumbers();
+    calculate();
+  }
+
+  function deleteRow(btn) {
+    const tbody = document.getElementById("tableBody");
+    if (tbody.rows.length <= 1) {
+      alert("至少需保留一列工項！");
+      return;
+    }
+    btn.closest("tr").remove();
+    updateRowNumbers();
+    calculate();
+  }
+
+  function updateRowNumbers() {
+    const rows = document.querySelectorAll("#tableBody tr");
+    rows.forEach((row, idx) => {
+      row.querySelector(".row-index").textContent = idx + 1;
+    });
+  }
+
+  function calculate() {
+    let grandTotal = 0;
+    const rows = document.querySelectorAll("#tableBody tr");
+    rows.forEach(row => {
+      const qty = parseFloat(row.querySelector(".qty-input").value) || 0;
+      const price = parseFloat(row.querySelector(".price-input").value) || 0;
+      const amount = Math.round(qty * price);
+      row.querySelector(".amount-cell").textContent = amount > 0 ? formatNumber(amount) : "0";
+      grandTotal += amount;
+    });
+    document.getElementById("grandTotal").textContent = "NT$ " + formatNumber(grandTotal);
+  }
+
+  function clearForm() {
+    if (!confirm("確定要清空所有輸入內容，重新建立一張空白估價單嗎？")) return;
+    document.getElementById("clientName").value = "";
+    document.getElementById("docNo").value = "";
+    document.getElementById("clientPhone").value = "";
+    document.getElementById("quoteDate").value = "";
+    document.getElementById("siteAddress").value = "";
+    document.getElementById("tableBody").innerHTML = "";
+    for (let i = 0; i < 5; i++) {
+      addRow({ item: "", spec: "", unit: "式", qty: 1, price: "" });
+    }
+  }
+
+  // 初始化載入預設資料
+  window.onload = function() {
+    defaultRows.forEach(r => addRow(r));
+  };
+</script>
+</body>
+</html>
